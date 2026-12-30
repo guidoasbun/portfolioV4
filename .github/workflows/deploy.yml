@@ -76,6 +76,14 @@ jobs:
         id: ecr-login
         uses: aws-actions/amazon-ecr-login@v2
 
+      # Anonymous pulls of the Lambda adapter image are often rate limited
+      - name: Login to Amazon ECR Public
+        uses: aws-actions/amazon-ecr-login@v2
+        env:
+          AWS_REGION: us-east-1
+        with:
+          registry-type: public
+
       - name: Set up QEMU for ARM64 builds
         uses: docker/setup-qemu-action@v3
         with:

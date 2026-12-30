@@ -59,6 +59,17 @@ data "aws_iam_policy_document" "github_actions_policy" {
     resources = ["*"]
   }
 
+  # Signed-in pulls from public.ecr.aws, which throttles anonymous ones
+  statement {
+    sid    = "ECRPublicAuth"
+    effect = "Allow"
+    actions = [
+      "ecr-public:GetAuthorizationToken",
+      "sts:GetServiceBearerToken",
+    ]
+    resources = ["*"]
+  }
+
   statement {
     sid    = "ECRPush"
     effect = "Allow"
