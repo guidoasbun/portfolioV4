@@ -13,12 +13,17 @@ variable "domain_name" {
   type        = string
 }
 
-variable "alb_dns_name" {
-  description = "DNS name of the Application Load Balancer"
+variable "target_dns_name" {
+  description = "DNS name the site's records point to (load balancer or CloudFront)"
   type        = string
 }
 
-variable "alb_zone_id" {
-  description = "Hosted zone ID of the Application Load Balancer"
+variable "target_zone_id" {
+  description = "Hosted zone ID of the target"
   type        = string
+}
+
+variable "evaluate_target_health" {
+  description = "Whether Route 53 checks the target's health. Not supported for CloudFront."
+  type        = bool
 }

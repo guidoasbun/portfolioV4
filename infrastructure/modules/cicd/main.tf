@@ -1,9 +1,10 @@
 ################################################################################
-# GitHub Actions OIDC Provider (use existing if already in account)
+# GitHub Actions OIDC Provider
 ################################################################################
 
-data "aws_iam_openid_connect_provider" "github_actions" {
-  url = "https://token.actions.githubusercontent.com"
+resource "aws_iam_openid_connect_provider" "github_actions" {
+  url            = "https://token.actions.githubusercontent.com"
+  client_id_list = ["sts.amazonaws.com"]
 }
 
 ################################################################################
@@ -17,7 +18,7 @@ data "aws_iam_policy_document" "github_actions_assume_role" {
 
     principals {
       type        = "Federated"
-      identifiers = [data.aws_iam_openid_connect_provider.github_actions.arn]
+      identifiers = [aws_iam_openid_connect_provider.github_actions.arn]
     }
 
     condition {
@@ -44,7 +45,7 @@ resource "aws_iam_role" "github_actions" {
 }
 
 ################################################################################
-# IAM Policy - ECR Push, ECS Deploy, Secrets Manager Read
+# IAM Policy - ECR Push, ECS Deploy, Lambda Deploy
 ################################################################################
 
 data "aws_iam_policy_document" "github_actions_policy" {
@@ -74,64 +75,83 @@ data "aws_iam_policy_document" "github_actions_policy" {
   }
 
   # ECS deploy permissions - scoped to specific cluster/service
-  statement {
-    sid    = "ECSServiceDeploy"
-    effect = "Allow"
-    actions = [
-      "ecs:UpdateService",
-      "ecs:DescribeServices",
-    ]
-    resources = [var.ecs_service_arn]
+  dynamic "statement" {
+    for_each = var.ecs[*]
+    content {
+      sid    = "ECSServiceDeploy"
+      effect = "Allow"
+      actions = [
+        "ecs:UpdateService",
+        "ecs:DescribeServices",
+      ]
+      resources = [statement.value.service_arn]
+    }
   }
 
-  statement {
-    sid    = "ECSTaskOperations"
-    effect = "Allow"
-    actions = [
-      "ecs:ListTasks",
-      "ecs:DescribeTasks",
-    ]
-    resources = ["*"]
-    condition {
-      test     = "ArnEquals"
-      variable = "ecs:cluster"
-      values   = [var.ecs_cluster_arn]
+  dynamic "statement" {
+    for_each = var.ecs[*]
+    content {
+      sid    = "ECSTaskOperations"
+      effect = "Allow"
+      actions = [
+        "ecs:ListTasks",
+        "ecs:DescribeTasks",
+      ]
+      resources = ["*"]
+      condition {
+        test     = "ArnEquals"
+        variable = "ecs:cluster"
+        values   = [statement.value.cluster_arn]
+      }
     }
   }
 
   # RegisterTaskDefinition and DescribeTaskDefinition cannot be scoped to a specific resource
-  statement {
-    sid    = "ECSTaskDefinition"
-    effect = "Allow"
-    actions = [
-      "ecs:RegisterTaskDefinition",
-      "ecs:DescribeTaskDefinition",
-    ]
-    resources = ["*"]
+  dynamic "statement" {
+    for_each = var.ecs[*]
+    content {
+      sid    = "ECSTaskDefinition"
+      effect = "Allow"
+      actions = [
+        "ecs:RegisterTaskDefinition",
+        "ecs:DescribeTaskDefinition",
+      ]
+      resources = ["*"]
+    }
   }
 
   # IAM PassRole for ECS task roles
-  statement {
-    sid    = "PassRole"
-    effect = "Allow"
-    actions = [
-      "iam:PassRole",
-    ]
-    resources = [
-      var.task_execution_role_arn,
-      var.task_role_arn,
-    ]
+  dynamic "statement" {
+    for_each = var.ecs[*]
+    content {
+      sid       = "PassRole"
+      effect    = "Allow"
+      actions   = ["iam:PassRole"]
+      resources = statement.value.role_arns
+    }
   }
 
-  # Secrets Manager read permissions
+  # Lambda deploy permissions
+  dynamic "statement" {
+    for_each = var.lambda_function_arn[*]
+    content {
+      sid    = "LambdaDeploy"
+      effect = "Allow"
+      actions = [
+        "lambda:UpdateFunctionCode",
+        "lambda:GetFunction",
+        "lambda:GetFunctionConfiguration",
+      ]
+      resources = [statement.value]
+    }
+  }
+
+  # Upload of build output served by CloudFront
   statement {
-    sid    = "SecretsManagerRead"
-    effect = "Allow"
-    actions = [
-      "secretsmanager:GetSecretValue",
-      "secretsmanager:DescribeSecret",
-    ]
-    resources = var.secret_arns
+    sid       = "StaticAssetsUpload"
+    effect    = "Allow"
+    actions   = ["s3:PutObject"]
+    resources = ["${var.s3_bucket_arn}/_next/static/*"]
   }
 }
 

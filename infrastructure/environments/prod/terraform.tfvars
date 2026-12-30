@@ -5,3 +5,8 @@ domain_name  = "guido-asbun.com"
 
 # GitHub repository for OIDC trust (format: org/repo)
 github_repo = "guidoasbun/portfolioV4"
+
+# Hosting: see "Hosting" in README.md before changing these
+lambda_image_tag = ""
+dns_target       = "alb"
+enable_ecs       = true

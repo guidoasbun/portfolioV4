@@ -42,8 +42,13 @@ variable "vpc_id" {
   type        = string
 }
 
-variable "private_subnet_ids" {
-  description = "IDs of the private subnets for ECS tasks"
+variable "ecr_repository_url" {
+  description = "URL of the ECR repository holding the application image"
+  type        = string
+}
+
+variable "subnet_ids" {
+  description = "IDs of the subnets for ECS tasks"
   type        = list(string)
 }
 

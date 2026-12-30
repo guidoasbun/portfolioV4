@@ -5,6 +5,9 @@
  * application startup. Validates that every required secret is present and
  * parseable before the app can serve requests. Caches secrets after first
  * successful load so subsequent calls return instantly.
+ *
+ * When CONFIG_SOURCE=env, the same configuration is read from environment
+ * variables instead, and Secrets Manager is never called.
  */
 
 import "server-only";
@@ -158,7 +161,39 @@ export function validateSecretFields(
 }
 
 /**
- * Load and validate all application secrets from Secrets Manager.
+ * Build the application config from environment variables, applying the same
+ * required-field validation as the Secrets Manager path.
+ */
+function loadSecretsFromEnv(): AppSecrets {
+  const region = process.env.AWS_REGION ?? "us-east-1";
+
+  const secrets: AppSecrets = {
+    dynamodb: { tableName: process.env.DYNAMODB_TABLE_NAME ?? "", region },
+    cognito: {
+      userPoolId: process.env.COGNITO_USER_POOL_ID ?? "",
+      clientId: process.env.COGNITO_CLIENT_ID ?? "",
+      clientSecret: process.env.COGNITO_CLIENT_SECRET ?? "",
+    },
+    s3: { bucketName: process.env.S3_BUCKET_NAME ?? "", region },
+    apiKeys: {},
+  };
+
+  for (const key of ["dynamodb", "cognito", "s3"] as const) {
+    const { requiredFields, label } = SECRET_DEFINITIONS[key];
+    validateSecretFields(
+      secrets[key] as unknown as Record<string, unknown>,
+      requiredFields,
+      label,
+      "environment variables",
+    );
+  }
+
+  return secrets;
+}
+
+/**
+ * Load and validate all application secrets from Secrets Manager
+ * (or from environment variables when CONFIG_SOURCE=env).
  *
  * This function:
  * 1. Fetches each required secret from Secrets Manager
@@ -174,6 +209,11 @@ export function validateSecretFields(
  */
 export async function loadSecrets(): Promise<AppSecrets> {
   if (cachedSecrets) {
+    return cachedSecrets;
+  }
+
+  if (process.env.CONFIG_SOURCE === "env") {
+    cachedSecrets = loadSecretsFromEnv();
     return cachedSecrets;
   }
 

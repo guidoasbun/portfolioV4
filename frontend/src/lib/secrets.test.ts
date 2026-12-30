@@ -6,7 +6,7 @@
  * Tests for Secrets Manager client — startup validation and error handling.
  */
 
-import { describe, expect, it, jest, beforeEach } from "@jest/globals";
+import { afterEach, describe, expect, it, jest, beforeEach } from "@jest/globals";
 
 // ─── Mocks ──────────────────────────────────────────────────────────────────
 
@@ -239,6 +239,52 @@ describe("loadSecrets", () => {
 });
 
 // ─── validateSecretsAtStartup ───────────────────────────────────────────────
+
+describe("loadSecrets with CONFIG_SOURCE=env", () => {
+  const originalEnv = process.env;
+
+  beforeEach(() => {
+    jest.resetModules();
+    mockSend.mockReset();
+    process.env = {
+      ...originalEnv,
+      CONFIG_SOURCE: "env",
+      AWS_REGION: "us-east-1",
+      DYNAMODB_TABLE_NAME: "my-table",
+      S3_BUCKET_NAME: "my-bucket",
+      COGNITO_USER_POOL_ID: "us-east-1_abc",
+      COGNITO_CLIENT_ID: "client123",
+    };
+    delete process.env.COGNITO_CLIENT_SECRET;
+  });
+
+  afterEach(() => {
+    process.env = originalEnv;
+  });
+
+  it("reads config from the environment without calling Secrets Manager", async () => {
+    const { loadSecrets } = await import("./secrets");
+
+    expect(await loadSecrets()).toEqual({
+      dynamodb: { tableName: "my-table", region: "us-east-1" },
+      cognito: {
+        userPoolId: "us-east-1_abc",
+        clientId: "client123",
+        clientSecret: "",
+      },
+      s3: { bucketName: "my-bucket", region: "us-east-1" },
+      apiKeys: {},
+    });
+    expect(mockSend).not.toHaveBeenCalled();
+  });
+
+  it("throws when a required variable is missing", async () => {
+    delete process.env.COGNITO_CLIENT_ID;
+    const { loadSecrets } = await import("./secrets");
+
+    await expect(loadSecrets()).rejects.toThrow(/Cognito configuration.*clientId/);
+  });
+});
 
 describe("validateSecretsAtStartup", () => {
   beforeEach(() => {

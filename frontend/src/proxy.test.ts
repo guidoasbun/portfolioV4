@@ -15,7 +15,7 @@
  * Requirements: 9.5, 14.5
  */
 
-import { describe, expect, it, jest, beforeEach } from "@jest/globals";
+import { afterEach, describe, expect, it, jest, beforeEach } from "@jest/globals";
 import { NextRequest } from "next/server";
 
 // ─── Mocks ──────────────────────────────────────────────────────────────────
@@ -330,7 +330,7 @@ describe("proxy", () => {
   // ─── Config ───────────────────────────────────────────────────────────
 
   describe("config", () => {
-    it("has matcher for admin and api routes", async () => {
+    it("has matcher for admin, api and remaining page routes", async () => {
       jest.resetModules();
       jest.mock("jose", () => ({
         jwtVerify: mockJwtVerify,
@@ -339,8 +339,64 @@ describe("proxy", () => {
       const mod = await import("./proxy");
 
       expect(mod.config).toEqual({
-        matcher: ["/admin/:path*", "/api/:path*"],
+        matcher: ["/admin/:path*", "/api/:path*", "/((?!_next/|.*\\.).*)"],
       });
+    });
+
+    it.each([
+      ["/", true],
+      ["/resume", true],
+      ["/admin", true],
+      ["/admin/projects/a.b", true],
+      ["/api/projects/a.b", true],
+      ["/_next/static/chunks/main.js", false],
+      ["/_next/image?url=x&w=64&q=75", false],
+      ["/favicon.ico", false],
+    ])("runs for %s: %s", async (url, expected) => {
+      const { unstable_doesMiddlewareMatch } = await import(
+        "next/experimental/testing/server"
+      );
+      const mod = await import("./proxy");
+
+      expect(
+        unstable_doesMiddlewareMatch({ config: mod.config, nextConfig: {}, url }),
+      ).toBe(expected);
+    });
+  });
+
+  // ─── Origin Verification ──────────────────────────────────────────────
+
+  describe("origin verification", () => {
+    afterEach(() => {
+      delete process.env.ORIGIN_VERIFY_SECRET;
+    });
+
+    it("allows requests without the header when no secret is configured", async () => {
+      const response = await proxy(createRequest("/"));
+      expect(response?.status).toBe(200);
+    });
+
+    it("rejects requests with a missing or wrong header", async () => {
+      process.env.ORIGIN_VERIFY_SECRET = "s3cret";
+
+      const missing = await proxy(createRequest("/"));
+      expect(missing?.status).toBe(403);
+
+      const wrong = createRequest("/api/contact", { method: "POST" });
+      wrong.headers.set("x-origin-verify", "nope");
+      expect((await proxy(wrong))?.status).toBe(403);
+    });
+
+    it("still requires authentication when the header is correct", async () => {
+      process.env.ORIGIN_VERIFY_SECRET = "s3cret";
+
+      const publicRequest = createRequest("/api/contact", { method: "POST" });
+      publicRequest.headers.set("x-origin-verify", "s3cret");
+      expect((await proxy(publicRequest))?.status).toBe(200);
+
+      const adminRequest = createRequest("/api/messages");
+      adminRequest.headers.set("x-origin-verify", "s3cret");
+      expect((await proxy(adminRequest))?.status).toBe(401);
     });
   });
 

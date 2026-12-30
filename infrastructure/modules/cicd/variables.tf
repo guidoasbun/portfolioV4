@@ -13,19 +13,25 @@ variable "ecr_repository_arn" {
   type        = string
 }
 
-variable "ecs_cluster_arn" {
-  description = "ARN of the ECS cluster for deploy permissions"
+variable "s3_bucket_arn" {
+  description = "ARN of the S3 bucket that receives static build output"
   type        = string
 }
 
-variable "ecs_service_arn" {
-  description = "ARN of the ECS service for deploy permissions"
-  type        = string
+variable "ecs" {
+  description = "ECS resources CI/CD may deploy to, or null when ECS is disabled"
+  type = object({
+    cluster_arn = string
+    service_arn = string
+    role_arns   = list(string)
+  })
+  default = null
 }
 
-variable "secret_arns" {
-  description = "List of Secrets Manager secret ARNs for read permissions"
-  type        = list(string)
+variable "lambda_function_arn" {
+  description = "ARN of the Lambda function CI/CD may deploy to, or null when it isn't enabled"
+  type        = string
+  default     = null
 }
 
 variable "github_org" {
@@ -35,15 +41,5 @@ variable "github_org" {
 
 variable "github_repo" {
   description = "GitHub repository name (without org prefix)"
-  type        = string
-}
-
-variable "task_execution_role_arn" {
-  description = "ARN of the ECS task execution role (for iam:PassRole)"
-  type        = string
-}
-
-variable "task_role_arn" {
-  description = "ARN of the ECS task role (for iam:PassRole)"
   type        = string
 }

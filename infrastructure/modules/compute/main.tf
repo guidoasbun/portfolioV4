@@ -1,22 +1,4 @@
 ################################################################################
-# ECR Repository
-################################################################################
-
-resource "aws_ecr_repository" "app" {
-  name                 = "${var.project_name}-${var.environment}-app"
-  image_tag_mutability = "IMMUTABLE"
-  force_delete         = false
-
-  image_scanning_configuration {
-    scan_on_push = true
-  }
-
-  tags = {
-    Name = "${var.project_name}-${var.environment}-app"
-  }
-}
-
-################################################################################
 # ECS Cluster
 ################################################################################
 
@@ -175,7 +157,7 @@ resource "aws_ecs_task_definition" "app" {
   container_definitions = jsonencode([
     {
       name      = "${var.project_name}-app"
-      image     = "${aws_ecr_repository.app.repository_url}:${var.image_tag}"
+      image     = "${var.ecr_repository_url}:${var.image_tag}"
       essential = true
 
       portMappings = [
@@ -207,10 +189,8 @@ resource "aws_ecs_task_definition" "app" {
 
   # CI/CD registers new task definition revisions with SHA-tagged images,
   # so Terraform should not revert the image on subsequent applies.
-  # NOTE: temporarily removed ignore_changes to push env vars.
-  # Re-enable after first successful apply with env vars.
   lifecycle {
-    ignore_changes = []
+    ignore_changes = [container_definitions]
   }
 
   tags = {
@@ -230,9 +210,11 @@ resource "aws_ecs_service" "app" {
   launch_type     = "FARGATE"
 
   network_configuration {
-    subnets          = var.private_subnet_ids
+    # Public subnets with a public IP avoid paying for a NAT gateway. The
+    # security group only allows inbound traffic from the load balancer.
+    subnets          = var.subnet_ids
     security_groups  = [var.ecs_security_group_id]
-    assign_public_ip = false
+    assign_public_ip = true
   }
 
   load_balancer {
@@ -249,6 +231,9 @@ resource "aws_ecs_service" "app" {
   # Force Terraform to wait for the listener by referencing alb_listener_arn
   # (the implicit dependency through the variable ensures correct ordering)
   lifecycle {
+    # CI/CD deploys new task definition revisions
+    ignore_changes = [task_definition]
+
     precondition {
       condition     = var.alb_listener_arn != ""
       error_message = "ALB listener must be created before the ECS service."

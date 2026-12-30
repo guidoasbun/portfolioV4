@@ -21,8 +21,18 @@ output "certificate_arn" {
 }
 
 output "alb_dns_name" {
-  description = "DNS name of the Application Load Balancer"
-  value       = module.networking.alb_dns_name
+  description = "DNS name of the Application Load Balancer (null when ECS is disabled)"
+  value       = one(module.networking[*].alb_dns_name)
+}
+
+output "cloudfront_url" {
+  description = "CloudFront URL of the Lambda-hosted site (null when not enabled)"
+  value       = one([for app in module.serverless : "https://${app.cloudfront_domain_name}"])
+}
+
+output "lambda_function_name" {
+  description = "Lambda function name, for the LAMBDA_FUNCTION_NAME GitHub variable"
+  value       = one(module.serverless[*].function_name)
 }
 
 output "site_url" {

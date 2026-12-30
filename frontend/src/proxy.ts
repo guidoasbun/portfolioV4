@@ -16,6 +16,9 @@ import { createRemoteJWKSet, jwtVerify } from "jose";
 const LOGIN_PATH = "/admin/login";
 const ACCESS_TOKEN_COOKIE = "portfolio_access_token";
 
+/** Header CloudFront adds to origin requests to prove they came through it. */
+const ORIGIN_VERIFY_HEADER = "x-origin-verify";
+
 /**
  * Public API routes that do NOT require authentication.
  * Defined as [method, pathPattern] tuples.
@@ -135,9 +138,23 @@ function isProtectedApiRoute(method: string, pathname: string): boolean {
   return pathname.startsWith("/api/") && !isPublicApiRoute(method, pathname);
 }
 
+/**
+ * Check that the request came through CloudFront rather than directly to the
+ * Lambda function URL. Always true when ORIGIN_VERIFY_SECRET is not set
+ * (local development, ECS behind the load balancer).
+ */
+function isFromTrustedOrigin(request: NextRequest): boolean {
+  const secret = process.env.ORIGIN_VERIFY_SECRET;
+  return !secret || request.headers.get(ORIGIN_VERIFY_HEADER) === secret;
+}
+
 // ─── Proxy Function ─────────────────────────────────────────────────────────
 
 export async function proxy(request: NextRequest): Promise<NextResponse | undefined> {
+  if (!isFromTrustedOrigin(request)) {
+    return NextResponse.json({ success: false, error: "Forbidden" }, { status: 403 });
+  }
+
   const { pathname } = request.nextUrl;
   const method = request.method;
 
@@ -186,5 +203,11 @@ export async function proxy(request: NextRequest): Promise<NextResponse | undefi
 // ─── Matcher Configuration ──────────────────────────────────────────────────
 
 export const config = {
-  matcher: ["/admin/:path*", "/api/:path*"],
+  matcher: [
+    "/admin/:path*",
+    "/api/:path*",
+    // Remaining pages, for the origin check only. Skips Next.js internals and
+    // static files; admin and API paths are always covered by the entries above.
+    "/((?!_next/|.*\\.).*)",
+  ],
 };

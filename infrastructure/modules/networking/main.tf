@@ -66,29 +66,6 @@ resource "aws_subnet" "private" {
 }
 
 ################################################################################
-# NAT Gateway (single, in first public subnet)
-################################################################################
-
-resource "aws_eip" "nat" {
-  domain = "vpc"
-
-  tags = {
-    Name = "${var.project_name}-${var.environment}-nat-eip"
-  }
-}
-
-resource "aws_nat_gateway" "main" {
-  allocation_id = aws_eip.nat.id
-  subnet_id     = aws_subnet.public[0].id
-
-  tags = {
-    Name = "${var.project_name}-${var.environment}-nat"
-  }
-
-  depends_on = [aws_internet_gateway.main]
-}
-
-################################################################################
 # Route Tables
 ################################################################################
 
@@ -115,10 +92,8 @@ resource "aws_route_table_association" "public" {
 resource "aws_route_table" "private" {
   vpc_id = aws_vpc.main.id
 
-  route {
-    cidr_block     = "0.0.0.0/0"
-    nat_gateway_id = aws_nat_gateway.main.id
-  }
+  # No internet route: there is no NAT gateway, and nothing runs in these subnets
+  route = []
 
   tags = {
     Name = "${var.project_name}-${var.environment}-private-rt"

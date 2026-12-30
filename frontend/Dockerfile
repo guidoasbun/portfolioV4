@@ -28,6 +28,9 @@ RUN npm run build
 FROM --platform=linux/arm64 node:20-alpine AS runner
 WORKDIR /app
 
+# Lets the same image run on AWS Lambda. Ignored everywhere else (ECS, local).
+COPY --from=public.ecr.aws/awsguru/aws-lambda-adapter:1.1.0 /lambda-adapter /opt/extensions/lambda-adapter
+
 ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
 
@@ -45,6 +48,9 @@ RUN mkdir .next && chown nextjs:nodejs .next
 COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
 COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
 
+# Lambda can only write to /tmp, so the runtime image cache lives there
+RUN rm -rf .next/cache && ln -s /tmp/next-cache .next/cache
+
 USER nextjs
 
 EXPOSE 3000
@@ -52,4 +58,4 @@ EXPOSE 3000
 ENV PORT=3000
 ENV HOSTNAME="0.0.0.0"
 
-CMD ["node", "server.js"]
+CMD ["sh", "-c", "mkdir -p /tmp/next-cache && exec node server.js"]
