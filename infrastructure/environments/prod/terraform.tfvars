@@ -7,6 +7,6 @@ domain_name  = "guido-asbun.com"
 github_repo = "guidoasbun/portfolioV4"
 
 # Hosting: see "Hosting" in README.md before changing these
-lambda_image_tag = ""
+lambda_image_tag = "10ae50b3c542023a810952207347cf64c8f51341"
 dns_target       = "alb"
 enable_ecs       = true
